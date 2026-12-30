@@ -61,7 +61,7 @@ COPY --from=backend-builder /app/_build/prod/rel/app_api .
 
 # Entrypoint für SECRET_KEY_BASE + DB-Path
 COPY backend/entrypoint.sh ./entrypoint.sh
-RUN chmod +x ./entrypoint.sh
+RUN sed -i 's/\r$//' ./entrypoint.sh && chmod +x ./entrypoint.sh
 
 ENV PHX_SERVER=true
 ENV PORT=4000
