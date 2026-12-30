@@ -1,5 +1,6 @@
 import { StatsCover } from './StatsCover'
 import { getCoverUrl } from '@/lib/cover-utils'
+import { formatQualityBadge, formatQualityTooltip, type AudioQualityInfo } from '@/lib/audio-quality'
 
 interface ListenRowProps {
   listen: {
@@ -11,10 +12,8 @@ interface ListenRowProps {
     duration: number
     releaseYear?: string | number
     genres?: string
-    additional_info?: {
+    additional_info?: AudioQualityInfo & {
       navidrome_id?: string
-      originalBitRate?: number
-      originalFormat?: string
       media_player?: string
       [key: string]: any
     }
@@ -27,14 +26,13 @@ interface ListenRowProps {
 export function ListenRow({ listen, formatDate, formatTime, formatDuration }: ListenRowProps) {
   const coverUrl = getCoverUrl({ additional_info: listen.additional_info }, 80)
   
-  // Format bitrate, format and player
+  // Format bitrate, quality badge and player
   const bitrate = listen.additional_info?.originalBitRate 
     ? `${listen.additional_info.originalBitRate} kbps`
     : "—"
   
-  const format = listen.additional_info?.originalFormat
-    ? listen.additional_info.originalFormat.toUpperCase()
-    : "—"
+  const format = formatQualityBadge(listen.additional_info) || "—"
+  const qualityTooltip = formatQualityTooltip(listen.additional_info)
   
   const player = listen.additional_info?.media_player || "—"
 
@@ -79,8 +77,11 @@ export function ListenRow({ listen, formatDate, formatTime, formatDuration }: Li
         {bitrate}
       </td>
       
-      {/* Format */}
-      <td className="table-cell-dense table-cell-secondary truncate max-w-[80px] text-cyan-400">
+      {/* Format / Quality */}
+      <td
+        title={qualityTooltip}
+        className="table-cell-dense table-cell-secondary truncate max-w-[110px] whitespace-nowrap text-cyan-400"
+      >
         {format}
       </td>
       

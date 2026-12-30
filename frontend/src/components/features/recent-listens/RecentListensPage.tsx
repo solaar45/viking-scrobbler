@@ -6,6 +6,14 @@ import { Activity, RefreshCw, ChevronLeft, ChevronRight, Clock, Trash2 } from "l
 import { DashboardSkeleton } from "@/components/layout"
 import { StatsCover } from '@/components/StatsCover'
 import { getCoverUrl } from '@/lib/cover-utils'
+import {
+  formatQualityBadge,
+  formatQualityTooltip,
+  getFormatBadgeColor,
+  getNormalizedCodec,
+  isHiRes,
+  type AudioQualityInfo,
+} from '@/lib/audio-quality'
 import { VIKING_DESIGN, VIKING_TYPOGRAPHY } from '@/lib/design-tokens'
 import { useTimeRange } from "@/context/TimeRangeContext"
 import { TimeRangeFilterBar } from "@/components/TimeRangeFilterBar"
@@ -20,10 +28,8 @@ export interface RecentListen {
   duration: number
   releaseYear?: string | number
   genres?: string
-  additional_info?: {
+  additional_info?: AudioQualityInfo & {
     navidrome_id?: string
-    originalBitRate?: number
-    originalFormat?: string
     media_player?: string
     [key: string]: any
   }
@@ -40,38 +46,6 @@ const PERIODS = [
   { id: "year", label: "Last Year", days: 365 },
   { id: "all_time", label: "All Time", days: null },
 ]
-
-// Format color mapping with grouped variations
-function getFormatBadgeColor(format: string | undefined): string {
-  if (!format) return "bg-gray-500"
-  
-  const fmt = format.toUpperCase()
-  
-  // Group 1: Standard Lossy (Blue tones)
-  if (fmt === "MP3") return "bg-blue-500"
-  if (fmt === "AAC") return "bg-blue-400"
-  if (fmt === "M4A") return "bg-blue-500/90"
-  if (fmt === "OGG" || fmt === "VORBIS") return "bg-blue-600"
-  
-  // Group 2: High-Efficiency Lossy (Orange tones)
-  if (fmt === "OPUS") return "bg-orange-500"
-  if (fmt === "WMA") return "bg-orange-400"
-  
-  // Group 3: Lossless (Green tones)
-  if (fmt === "FLAC") return "bg-green-500"
-  if (fmt === "ALAC") return "bg-green-400"
-  if (fmt === "APE") return "bg-green-600"
-  if (fmt === "WAVPACK" || fmt === "WV") return "bg-green-500/90"
-  if (fmt === "TTA") return "bg-green-600/90"
-  
-  // Group 4: Uncompressed (Purple tones)
-  if (fmt === "WAV") return "bg-purple-500"
-  if (fmt === "AIFF" || fmt === "AIF") return "bg-purple-400"
-  if (fmt === "PCM") return "bg-purple-600"
-  if (fmt === "DSD" || fmt === "DSF" || fmt === "DFF") return "bg-purple-500/90"
-  
-  return "bg-gray-500"
-}
 
 // --- MAIN COMPONENT ---
 export function RecentListensPage() {
@@ -312,7 +286,7 @@ export function RecentListensPage() {
                         
                         {/* FILE METADATA GROUP */}
                         <th className="table-head-dense text-right w-[80px]">Bitrate</th>
-                        <th className="table-head-dense text-center w-[70px]">Format</th>
+                        <th className="table-head-dense text-center w-[110px]">Quality</th>
                         <th className="table-head-dense text-right w-[70px] border-r border-viking-border-emphasis/50">Duration</th>
                         
                         {/* USAGE METADATA GROUP */}
@@ -324,10 +298,12 @@ export function RecentListensPage() {
                     </thead>
                     <tbody className="divide-y divide-viking-border-subtle">
                       {visibleRecent.map((item) => {
-                        const format = item.additional_info?.originalFormat
+                        const qualityBadge = formatQualityBadge(item.additional_info)
+                        const qualityTooltip = formatQualityTooltip(item.additional_info)
+                        const codec = getNormalizedCodec(item.additional_info)
                         const bitrate = item.additional_info?.originalBitRate
                         const player = item.additional_info?.media_player
-                        const formatColor = getFormatBadgeColor(format)
+                        const formatColor = getFormatBadgeColor(codec, isHiRes(item.additional_info))
                         const coverUrl = getCoverUrl({ additional_info: item.additional_info }, 80)
 
                         return (
@@ -366,12 +342,13 @@ export function RecentListensPage() {
                                 <span className="text-viking-text-tertiary text-xs">—</span>
                               )}
                             </td>
-                            <td className="table-cell-dense table-cell-secondary w-[70px] text-center">
-                              {format ? (
+                            <td className="table-cell-dense table-cell-secondary w-[110px] text-center">
+                              {qualityBadge ? (
                                 <span
-                                  className={`inline-flex items-center px-2 py-0.5 rounded ${VIKING_TYPOGRAPHY.label.badge} text-white ${formatColor}`}
+                                  title={qualityTooltip}
+                                  className={`inline-flex items-center px-2 py-0.5 rounded whitespace-nowrap ${VIKING_TYPOGRAPHY.label.badge} text-white ${formatColor}`}
                                 >
-                                  {format}
+                                  {qualityBadge}
                                 </span>
                               ) : (
                                 <span className="text-viking-text-tertiary text-xs">—</span>

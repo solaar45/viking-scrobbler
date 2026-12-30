@@ -634,6 +634,8 @@ defmodule AppApi.NavidromeIntegration do
   end
 
   defp extract_metadata(song) do
+    codec = normalize_codec(song["codec"], song["suffix"], song["contentType"])
+
     metadata = %{
       "genre" => song["genre"],
       "genres" => parse_genres(song["genre"]),
@@ -642,8 +644,13 @@ defmodule AppApi.NavidromeIntegration do
       "duration_ms" => (song["duration"] || 0) * 1000,
       "tracknumber" => song["track"],
       "discnumber" => song["discNumber"],
-      "bitrate" => song["bitRate"],
+      "bitrate" => positive_int_or_nil(song["bitRate"]),
       "format" => song["suffix"],
+      "codec" => codec,
+      "samplingRate" => positive_int_or_nil(song["samplingRate"]),
+      "bitDepth" => positive_int_or_nil(song["bitDepth"]),
+      "channelCount" => positive_int_or_nil(song["channelCount"]),
+      "contentType" => song["contentType"],
       "path" => song["path"],
       "navidrome_id" => song["id"],
       "coverArt" => song["coverArt"]
@@ -651,6 +658,47 @@ defmodule AppApi.NavidromeIntegration do
 
     {:ok, metadata}
   end
+
+  defp normalize_codec(codec, suffix, content_type) do
+    cond do
+      is_binary(codec) and String.trim(codec) != "" ->
+        codec |> String.trim() |> String.downcase()
+
+      is_binary(suffix) and String.trim(suffix) != "" ->
+        suffix |> String.trim() |> String.downcase()
+
+      is_binary(content_type) and String.contains?(content_type, "/") ->
+        content_type
+        |> String.split("/")
+        |> List.last()
+        |> String.split(";")
+        |> List.first()
+        |> String.trim()
+        |> String.downcase()
+        |> case do
+          "mpeg" -> "mp3"
+          "x-flac" -> "flac"
+          "x-wav" -> "wav"
+          "x-ms-wma" -> "wma"
+          "x-aiff" -> "aiff"
+          "mp4" -> "aac"
+          "" -> nil
+          other -> other
+        end
+
+      true ->
+        nil
+    end
+  end
+
+  defp positive_int_or_nil(val) when is_integer(val) and val > 0, do: val
+  defp positive_int_or_nil(val) when is_binary(val) do
+    case Integer.parse(String.trim(val)) do
+      {int, _} when int > 0 -> int
+      _ -> nil
+    end
+  end
+  defp positive_int_or_nil(_), do: nil
 
   defp parse_genres(nil), do: []
 
@@ -670,7 +718,12 @@ defmodule AppApi.NavidromeIntegration do
       navidrome_data["navidrome_id"] ||
       navidrome_data["coverArt"] ||
       navidrome_data["year"] ||
-      navidrome_data["album"]
+      navidrome_data["album"] ||
+      navidrome_data["bitrate"] ||
+      navidrome_data["format"] ||
+      navidrome_data["codec"] ||
+      navidrome_data["samplingRate"] ||
+      navidrome_data["bitDepth"]
 
     if has_info do
       # CRITICAL: Reload from DB to get latest additional_info (includes media_player etc.)
@@ -680,7 +733,11 @@ defmodule AppApi.NavidromeIntegration do
       current_additional_info = fresh_listen.additional_info || %{}
 
       # INFO: Log what we're getting from Navidrome
-      Logger.info("🔍 Navidrome bitrate=#{inspect(navidrome_data["bitrate"])}, format=#{inspect(navidrome_data["format"])}")
+      Logger.info(
+        "🔍 Navidrome bitrate=#{inspect(navidrome_data["bitrate"])}, format=#{inspect(navidrome_data["format"])}, " <>
+          "codec=#{inspect(navidrome_data["codec"])}, samplingRate=#{inspect(navidrome_data["samplingRate"])}, " <>
+          "bitDepth=#{inspect(navidrome_data["bitDepth"])}"
+      )
 
       # Merge selected Navidrome fields into metadata (only when present)
       extra_metadata =
@@ -692,16 +749,27 @@ defmodule AppApi.NavidromeIntegration do
         |> maybe_put(navidrome_data, "tracknumber", navidrome_data["tracknumber"])
         |> maybe_put(navidrome_data, "discnumber", navidrome_data["discnumber"])
         |> maybe_put(navidrome_data, "bitrate", navidrome_data["bitrate"])
+        |> maybe_put(navidrome_data, "format", navidrome_data["format"])
+        |> maybe_put(navidrome_data, "codec", navidrome_data["codec"])
+        |> maybe_put(navidrome_data, "samplingRate", navidrome_data["samplingRate"])
+        |> maybe_put(navidrome_data, "bitDepth", navidrome_data["bitDepth"])
+        |> maybe_put(navidrome_data, "channelCount", navidrome_data["channelCount"])
+        |> maybe_put(navidrome_data, "contentType", navidrome_data["contentType"])
         |> maybe_put(navidrome_data, "path", navidrome_data["path"])
         |> maybe_put(navidrome_data, "navidrome_id", navidrome_data["navidrome_id"])
         |> maybe_put(navidrome_data, "coverArt", navidrome_data["coverArt"])
         |> Map.put("source", "navidrome_id3")
 
-      # Merge bitRate and format into additional_info (use maybe_put to skip nils)
+      # Merge audio quality fields into additional_info (use maybe_put to skip nils)
       updated_additional_info =
         current_additional_info
         |> maybe_put(navidrome_data, "originalBitRate", navidrome_data["bitrate"])
         |> maybe_put(navidrome_data, "originalFormat", navidrome_data["format"])
+        |> maybe_put(navidrome_data, "originalCodec", navidrome_data["codec"])
+        |> maybe_put(navidrome_data, "originalSamplingRate", navidrome_data["samplingRate"])
+        |> maybe_put(navidrome_data, "originalBitDepth", navidrome_data["bitDepth"])
+        |> maybe_put(navidrome_data, "originalChannelCount", navidrome_data["channelCount"])
+        |> maybe_put(navidrome_data, "originalContentType", navidrome_data["contentType"])
 
       Logger.info("🔍 Updated additional_info keys: #{inspect(Map.keys(updated_additional_info))}")
 

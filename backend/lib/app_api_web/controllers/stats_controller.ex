@@ -793,6 +793,187 @@ defmodule AppApiWeb.StatsController do
   end
 
   # ═══════════════════════════════════════════════════════════════
+  # TOP QUALITY / FORMATS
+  # ═══════════════════════════════════════════════════════════════
+
+  @lossless_codecs ~w(flac alac ape wavpack wv tta wav aiff aif pcm dsd dsf dff)
+
+  # GET /api/stats/top-quality
+  def top_quality(conn, params) do
+    limit =
+      case Integer.parse(to_string(params["limit"] || "50")) do
+        {n, _} -> n |> max(1) |> min(500)
+        :error -> 50
+      end
+
+    listens =
+      Listen
+      |> apply_time_filter(params)
+      |> select([l], %{
+        metadata: l.metadata,
+        additional_info: l.additional_info
+      })
+      |> Repo.all()
+
+    parsed =
+      Enum.map(listens, fn l ->
+        meta = parse_metadata_map(l.metadata)
+        info = if is_map(l.additional_info), do: l.additional_info, else: %{}
+
+        raw_codec =
+          info["originalCodec"] || meta["codec"] || info["originalFormat"] || meta["format"]
+
+        codec =
+          if is_binary(raw_codec) and String.trim(raw_codec) != "" do
+            raw_codec |> String.trim() |> String.downcase()
+          else
+            nil
+          end
+
+        sampling_rate = parse_positive_int(info["originalSamplingRate"] || meta["samplingRate"])
+        bit_depth = parse_positive_int(info["originalBitDepth"] || meta["bitDepth"])
+        bitrate = parse_positive_int(info["originalBitRate"] || meta["bitrate"])
+        is_lossless = codec != nil and codec in @lossless_codecs
+        is_hi_res = is_lossless and ((bit_depth || 0) > 16 or (sampling_rate || 0) > 48_000)
+
+        %{
+          codec: codec,
+          sampling_rate: sampling_rate,
+          bit_depth: bit_depth,
+          bitrate: bitrate,
+          is_lossless: is_lossless,
+          is_hi_res: is_hi_res
+        }
+      end)
+
+    tracked = Enum.filter(parsed, fn item -> not is_nil(item.codec) end)
+    unknown_plays = length(parsed) - length(tracked)
+    tracked_plays = length(tracked)
+
+    lossless_plays = Enum.count(tracked, & &1.is_lossless)
+    hi_res_plays = Enum.count(tracked, & &1.is_hi_res)
+    lossy_plays = tracked_plays - lossless_plays
+
+    all_bitrates = tracked |> Enum.map(& &1.bitrate) |> Enum.reject(&is_nil/1)
+
+    overall_avg_bitrate =
+      if all_bitrates != [] do
+        round(Enum.sum(all_bitrates) / length(all_bitrates))
+      else
+        nil
+      end
+
+    stats =
+      tracked
+      |> Enum.group_by(fn item ->
+        if item.is_lossless do
+          {item.codec, item.sampling_rate, item.bit_depth}
+        else
+          {item.codec, nil, nil}
+        end
+      end)
+      |> Enum.map(fn {{codec, sr, bd}, items} ->
+        plays = length(items)
+        is_lossless = codec in @lossless_codecs
+        is_hi_res = is_lossless and ((bd || 0) > 16 or (sr || 0) > 48_000)
+
+        bitrates = items |> Enum.map(& &1.bitrate) |> Enum.reject(&is_nil/1)
+
+        avg_bitrate =
+          if bitrates != [] do
+            round(Enum.sum(bitrates) / length(bitrates))
+          else
+            nil
+          end
+
+        percentage =
+          if tracked_plays > 0 do
+            Float.round(plays / tracked_plays * 100, 1)
+          else
+            0.0
+          end
+
+        tier =
+          cond do
+            is_hi_res -> "Hi-Res"
+            is_lossless -> "Lossless"
+            true -> "Lossy"
+          end
+
+        %{
+          quality_label: format_quality_label(codec, is_lossless, sr, bd),
+          codec: codec,
+          tier: tier,
+          is_lossless: is_lossless,
+          sampling_rate: sr,
+          bit_depth: bd,
+          avg_bitrate: avg_bitrate,
+          plays: plays,
+          percentage: percentage
+        }
+      end)
+      |> Enum.sort_by(& &1.plays, :desc)
+      |> Enum.take(limit)
+      |> Enum.with_index(1)
+      |> Enum.map(fn {stat, rank} -> Map.put(stat, :rank, rank) end)
+
+    summary = %{
+      tracked_plays: tracked_plays,
+      unknown_plays: unknown_plays,
+      lossless_plays: lossless_plays,
+      hi_res_plays: hi_res_plays,
+      lossy_plays: lossy_plays,
+      lossless_percentage: if(tracked_plays > 0, do: Float.round(lossless_plays / tracked_plays * 100, 1), else: 0.0),
+      hi_res_percentage: if(tracked_plays > 0, do: Float.round(hi_res_plays / tracked_plays * 100, 1), else: 0.0),
+      lossy_percentage: if(tracked_plays > 0, do: Float.round(lossy_plays / tracked_plays * 100, 1), else: 0.0),
+      avg_bitrate: overall_avg_bitrate
+    }
+
+    json(conn, %{data: stats, summary: summary, meta: get_meta_info(params)})
+  end
+
+  defp parse_metadata_map(nil), do: %{}
+  defp parse_metadata_map(""), do: %{}
+  defp parse_metadata_map(map) when is_map(map), do: map
+  defp parse_metadata_map(str) when is_binary(str) do
+    case Jason.decode(str) do
+      {:ok, map} when is_map(map) -> map
+      _ -> %{}
+    end
+  end
+  defp parse_metadata_map(_), do: %{}
+
+  defp parse_positive_int(val) when is_integer(val) and val > 0, do: val
+  defp parse_positive_int(val) when is_binary(val) do
+    case Integer.parse(String.trim(val)) do
+      {n, _} when n > 0 -> n
+      _ -> nil
+    end
+  end
+  defp parse_positive_int(_), do: nil
+
+  defp format_sample_rate_khz(sr) when is_integer(sr) and sr > 0 do
+    khz = sr / 1000
+
+    if khz == Float.floor(khz) do
+      Integer.to_string(trunc(khz))
+    else
+      :erlang.float_to_binary(khz, decimals: 1)
+    end
+  end
+  defp format_sample_rate_khz(_), do: nil
+
+  defp format_quality_label(codec, true, sr, bd) when not is_nil(sr) and not is_nil(bd) do
+    "#{String.upcase(codec)} #{format_sample_rate_khz(sr)}/#{bd}"
+  end
+  defp format_quality_label(codec, true, sr, _bd) when not is_nil(sr) do
+    "#{String.upcase(codec)} #{format_sample_rate_khz(sr)}kHz"
+  end
+  defp format_quality_label(codec, _is_lossless, _sr, _bd) do
+    String.upcase(codec)
+  end
+
+  # ═══════════════════════════════════════════════════════════════
   # HELPER FUNCTIONS
   # ═══════════════════════════════════════════════════════════════
 

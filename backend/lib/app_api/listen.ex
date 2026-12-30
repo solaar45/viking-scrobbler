@@ -45,7 +45,9 @@ defmodule AppApi.Listen do
     "genres", "tags", "release_year", "year", "album", "label", "isrc",
     "submission_client", "submission_client_version",
     "artist_mbids", "artist_names", "total_tracks",
-    "navidrome_id", "cover_art", "coverArt"
+    "navidrome_id", "cover_art", "coverArt",
+    "bitrate", "format", "codec", "samplingRate", "bitDepth",
+    "channelCount", "contentType"
   ]
 
   @doc false

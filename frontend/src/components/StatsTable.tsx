@@ -3,8 +3,21 @@ import { Download, ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/design-tokens'
 import { StatsCover } from './StatsCover'
 import { useTimeRange } from '@/context/TimeRangeContext'
+import { formatSampleRateKhz, getFormatBadgeColor } from '@/lib/audio-quality'
 
-type StatType = 'artists' | 'tracks' | 'albums' | 'genres' | 'years' | 'dates' | 'times' | 'durations'
+type StatType = 'artists' | 'tracks' | 'albums' | 'genres' | 'years' | 'dates' | 'times' | 'durations' | 'quality'
+
+interface QualitySummary {
+  tracked_plays: number
+  unknown_plays: number
+  lossless_plays: number
+  hi_res_plays: number
+  lossy_plays: number
+  lossless_percentage: number
+  hi_res_percentage: number
+  lossy_percentage: number
+  avg_bitrate: number | null
+}
 
 interface StatsTableProps {
   type: StatType
@@ -18,6 +31,7 @@ interface StatRow {
 export function StatsTable({ type }: StatsTableProps) {
   const { timeRange, toQueryString, formatRangeLabel } = useTimeRange()
   const [data, setData] = useState<StatRow[]>([])
+  const [qualitySummary, setQualitySummary] = useState<QualitySummary | null>(null)
   const [loading, setLoading] = useState(true)
   const [limit, setLimit] = useState(50)
   const [displayCount, setDisplayCount] = useState(25)
@@ -34,9 +48,11 @@ export function StatsTable({ type }: StatsTableProps) {
       const response = await fetch(`/api/stats/top-${type}?${q}&limit=${limit}`)
       const result = await response.json()
       setData(result.data || [])
+      setQualitySummary(type === 'quality' ? (result.summary || null) : null)
     } catch (error) {
       console.error(`Failed to load ${type} stats`, error)
       setData([])
+      setQualitySummary(null)
     } finally {
       setLoading(false)
     }
@@ -152,6 +168,67 @@ export function StatsTable({ type }: StatsTableProps) {
           </button>
         </div>
       </div>
+
+      {/* QUALITY SUMMARY */}
+      {type === 'quality' && qualitySummary && qualitySummary.tracked_plays > 0 && !loading && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="card-dense p-4">
+            <div className="text-xs font-semibold uppercase tracking-wider text-viking-text-tertiary">
+              Lossless
+            </div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="text-2xl font-bold text-green-400 font-mono">
+                {qualitySummary.lossless_percentage.toFixed(1)}%
+              </span>
+              <span className="text-xs text-viking-text-tertiary">
+                {qualitySummary.lossless_plays.toLocaleString()} plays
+              </span>
+            </div>
+          </div>
+
+          <div className="card-dense p-4">
+            <div className="text-xs font-semibold uppercase tracking-wider text-viking-text-tertiary">
+              Hi-Res
+            </div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="text-2xl font-bold text-emerald-400 font-mono">
+                {qualitySummary.hi_res_percentage.toFixed(1)}%
+              </span>
+              <span className="text-xs text-viking-text-tertiary">
+                {qualitySummary.hi_res_plays.toLocaleString()} plays
+              </span>
+            </div>
+          </div>
+
+          <div className="card-dense p-4">
+            <div className="text-xs font-semibold uppercase tracking-wider text-viking-text-tertiary">
+              Lossy
+            </div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="text-2xl font-bold text-blue-400 font-mono">
+                {qualitySummary.lossy_percentage.toFixed(1)}%
+              </span>
+              <span className="text-xs text-viking-text-tertiary">
+                {qualitySummary.lossy_plays.toLocaleString()} plays
+              </span>
+            </div>
+          </div>
+
+          <div className="card-dense p-4">
+            <div className="text-xs font-semibold uppercase tracking-wider text-viking-text-tertiary">
+              Avg Bitrate
+            </div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="text-2xl font-bold text-viking-text-primary font-mono">
+                {qualitySummary.avg_bitrate ? `${qualitySummary.avg_bitrate}` : '—'}
+              </span>
+              {qualitySummary.avg_bitrate && (
+                <span className="text-xs text-viking-text-tertiary">kbps</span>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* TABLE CARD */}
       <div className="card-dense flex-1 min-h-[500px]">
@@ -512,6 +589,82 @@ function getColumns(type: StatType): Column[] {
       { key: 'tracks', label: 'Tracks', width: 'w-[15%]', align: 'right' },
       { key: 'total_time', label: 'Total Time', width: 'w-[30%]', align: 'right' },
       { key: 'avg_duration', label: 'Avg', width: 'w-[15%]', align: 'right' }
+    ],
+    quality: [
+      {
+        key: 'quality_label',
+        label: 'Format / Quality',
+        width: 'w-[20%]',
+        render: (row) => (
+          <span
+            className={cn(
+              'inline-flex items-center px-2.5 py-0.5 rounded whitespace-nowrap text-xs font-bold text-white',
+              getFormatBadgeColor(row.codec, row.tier === 'Hi-Res')
+            )}
+          >
+            {row.quality_label}
+          </span>
+        )
+      },
+      {
+        key: 'tier',
+        label: 'Tier',
+        width: 'w-[12%]',
+        align: 'center',
+        render: (row) => {
+          const tierClass =
+            row.tier === 'Hi-Res'
+              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+              : row.tier === 'Lossless'
+                ? 'bg-green-500/15 text-green-400 border-green-500/30'
+                : 'bg-blue-500/15 text-blue-400 border-blue-500/30'
+          return (
+            <span className={cn('inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border', tierClass)}>
+              {row.tier}
+            </span>
+          )
+        }
+      },
+      {
+        key: 'sample_bit',
+        label: 'Spec',
+        width: 'w-[14%]',
+        align: 'right',
+        render: (row) => {
+          const sr = formatSampleRateKhz(row.sampling_rate)
+          if (sr && row.bit_depth) return <span className="font-mono text-xs">{sr} kHz / {row.bit_depth}-bit</span>
+          if (sr) return <span className="font-mono text-xs">{sr} kHz</span>
+          return <span className="text-viking-text-tertiary text-xs">—</span>
+        }
+      },
+      {
+        key: 'avg_bitrate',
+        label: 'Avg Bitrate',
+        width: 'w-[14%]',
+        align: 'right',
+        render: (row) => (
+          <span className="font-mono text-xs">
+            {row.avg_bitrate ? `${row.avg_bitrate} kbps` : '—'}
+          </span>
+        )
+      },
+      {
+        key: 'plays',
+        label: 'Plays',
+        width: 'w-[12%]',
+        align: 'right',
+        render: (row) => (
+          <span className="font-mono font-semibold">
+            {row.plays?.toLocaleString() || 0}
+          </span>
+        )
+      },
+      {
+        key: 'percentage',
+        label: '%',
+        width: 'w-[23%]',
+        render: (row, renderPercentageBar) => renderPercentageBar!(row.percentage || 0)
+      }
     ]
   }
 

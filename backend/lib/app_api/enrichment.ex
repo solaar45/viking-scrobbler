@@ -541,6 +541,31 @@ defmodule AppApi.Enrichment do
           do: donor_info["originalFormat"] || donor_meta["format"],
           else: nil
 
+      inherited_codec =
+        if is_nil(current_info["originalCodec"]),
+          do: donor_info["originalCodec"] || donor_meta["codec"],
+          else: nil
+
+      inherited_sampling_rate =
+        if is_nil(current_info["originalSamplingRate"]),
+          do: donor_info["originalSamplingRate"] || donor_meta["samplingRate"],
+          else: nil
+
+      inherited_bit_depth =
+        if is_nil(current_info["originalBitDepth"]),
+          do: donor_info["originalBitDepth"] || donor_meta["bitDepth"],
+          else: nil
+
+      inherited_channel_count =
+        if is_nil(current_info["originalChannelCount"]),
+          do: donor_info["originalChannelCount"] || donor_meta["channelCount"],
+          else: nil
+
+      inherited_content_type =
+        if is_nil(current_info["originalContentType"]),
+          do: donor_info["originalContentType"] || donor_meta["contentType"],
+          else: nil
+
       new_meta =
         current_meta
         |> maybe_put_field("genres", inherited_genres)
@@ -550,6 +575,11 @@ defmodule AppApi.Enrichment do
         |> maybe_put_field("coverArt", inherited_cover_art)
         |> maybe_put_field("bitrate", inherited_bitrate)
         |> maybe_put_field("format", inherited_format)
+        |> maybe_put_field("codec", inherited_codec)
+        |> maybe_put_field("samplingRate", inherited_sampling_rate)
+        |> maybe_put_field("bitDepth", inherited_bit_depth)
+        |> maybe_put_field("channelCount", inherited_channel_count)
+        |> maybe_put_field("contentType", inherited_content_type)
         |> Map.put("source", "album_sibling")
 
       new_info =
@@ -558,6 +588,11 @@ defmodule AppApi.Enrichment do
         |> maybe_put_field("coverArt", inherited_cover_art)
         |> maybe_put_field("originalBitRate", inherited_bitrate)
         |> maybe_put_field("originalFormat", inherited_format)
+        |> maybe_put_field("originalCodec", inherited_codec)
+        |> maybe_put_field("originalSamplingRate", inherited_sampling_rate)
+        |> maybe_put_field("originalBitDepth", inherited_bit_depth)
+        |> maybe_put_field("originalChannelCount", inherited_channel_count)
+        |> maybe_put_field("originalContentType", inherited_content_type)
 
       changeset =
         fresh_listen

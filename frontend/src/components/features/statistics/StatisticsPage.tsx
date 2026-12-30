@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { TrendingUp, Users, Music, Disc, Guitar, Calendar, CalendarDays, Clock, Timer } from 'lucide-react'
+import { TrendingUp, Users, Music, Disc, Guitar, Calendar, CalendarDays, Clock, Timer, Headphones } from 'lucide-react'
 import { VIKING_DESIGN, VIKING_TYPOGRAPHY, cn } from '@/lib/design-tokens'
 import { StatsTable } from '@/components/StatsTable'
 import { TimeRangeFilterBar } from '@/components/TimeRangeFilterBar'
 
-type StatType = 'artists' | 'tracks' | 'albums' | 'genres' | 'years' | 'dates' | 'times' | 'durations'
+type StatType = 'artists' | 'tracks' | 'albums' | 'genres' | 'years' | 'dates' | 'times' | 'durations' | 'quality'
 
 const STAT_CONFIGS = {
   artists: { icon: Users, label: 'Artists', emoji: '🎤' },
@@ -15,6 +15,7 @@ const STAT_CONFIGS = {
   dates: { icon: CalendarDays, label: 'Dates', emoji: '📆' },
   times: { icon: Clock, label: 'Times', emoji: '🕐' },
   durations: { icon: Timer, label: 'Durations', emoji: '⏱️' },
+  quality: { icon: Headphones, label: 'Quality', emoji: '🎧' },
 } as const
 
 export function StatisticsPage() {
@@ -34,7 +35,7 @@ export function StatisticsPage() {
       </div>
 
       {/* TAB NAVIGATION */}
-      <div className="grid grid-cols-4 md:grid-cols-8 gap-2">
+      <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2">
         {(Object.keys(STAT_CONFIGS) as StatType[]).map((type) => {
           const config = STAT_CONFIGS[type]
           const isActive = activeTab === type
